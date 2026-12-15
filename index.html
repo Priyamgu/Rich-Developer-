@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rich Developer</title>
+<!--
+  SETUP FOR A SHARED DASHBOARD (so everyone in the group sees everyone's balance):
+  1. Create a free Firebase project -> Build -> Realtime Database -> Create database (test mode).
+  2. Project settings -> Your apps -> Web app -> copy the config.
+  3. Paste it into FIREBASE_CONFIG below (inside the <script> tag).
+  Without a config the game runs in DEMO MODE: balances are saved only in this browser.
+-->
+<style>
+:root{--bg:#070b14;--card:#0f1626;--card2:#141d33;--line:#23304f;--gold:#ffd54a;--gold2:#ff9f1c;--green:#2ee59d;--red:#ff5c7a;--text:#e8eefc;--mute:#8d9bbd}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%}
+body{background:radial-gradient(1200px 600px at 50% -10%,#14224a 0%,var(--bg) 60%);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;padding-bottom:70px}
+#bg{position:fixed;inset:0;z-index:0;opacity:.35;pointer-events:none}
+.wrap{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:18px}
+.hidden{display:none!important}
+.logo{font-weight:900;letter-spacing:.5px;background:linear-gradient(90deg,var(--gold),var(--gold2));-webkit-background-clip:text;background-clip:text;color:transparent}
+button{font:inherit;cursor:pointer;border:0}
+.btn{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#2a1a00;font-weight:800;padding:12px 22px;border-radius:12px;box-shadow:0 6px 22px rgba(255,170,30,.28);transition:.15s}
+.btn:hover{transform:translateY(-2px)}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line);box-shadow:none;font-weight:600}
+.card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+/* login */
+#login{min-height:92vh;display:flex;align-items:center;justify-content:center}
+#login .card{width:100%;max-width:410px;text-align:center}
+#login h1{font-size:2.5rem;margin:6px 0}
+#login p{color:var(--mute);margin-bottom:18px;font-size:.95rem}
+.big{font-size:3.4rem;animation:float 3s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-8px) rotate(4deg)}}
+input{width:100%;padding:13px 14px;margin-bottom:12px;border-radius:12px;border:1px solid var(--line);background:#0a1020;color:var(--text);font:inherit;outline:none}
+input:focus{border-color:var(--gold)}
+.msg{min-height:20px;font-size:.88rem;color:var(--red);margin:4px 0 10px}
+.demo{display:inline-block;margin-top:14px;font-size:.78rem;color:var(--gold);border:1px dashed var(--gold);padding:5px 10px;border-radius:999px}
+/* header */
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+header .logo{font-size:1.6rem}
+.me{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chip{background:#0a1020;border:1px solid var(--line);padding:8px 14px;border-radius:999px;font-weight:700}
+.chip.bal{color:var(--green);border-color:rgba(46,229,157,.4);box-shadow:0 0 18px rgba(46,229,157,.15)}
+.pop{animation:pop .5s}
+@keyframes pop{40%{transform:scale(1.25)}}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tab{flex:1;padding:12px;border-radius:12px;background:var(--card);color:var(--mute);border:1px solid var(--line);font-weight:700}
+.tab.on{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#2a1a00;border-color:transparent}
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center}
+.stat b{display:block;font-size:1.5rem}
+.stat span{font-size:.75rem;color:var(--mute);text-transform:uppercase;letter-spacing:1px}
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin:12px 0}
+.cat{background:#0a1020;border:1px solid var(--line);color:var(--text);padding:14px;border-radius:14px;text-align:left;transition:.15s}
+.cat:hover{border-color:var(--gold);transform:translateY(-2px)}
+.cat small{display:block;color:var(--mute);margin-top:4px}
+.cat.all{border-color:var(--gold)}
+/* quiz */
+.qtop{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;color:var(--mute);font-size:.85rem;flex-wrap:wrap;gap:8px}
+.badge{background:rgba(255,213,74,.12);color:var(--gold);padding:4px 12px;border-radius:999px;font-weight:700}
+.bar{height:6px;background:#0a1020;border-radius:9px;overflow:hidden;margin-bottom:18px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--gold));transition:width .3s}
+.q{font-size:1.2rem;line-height:1.5;margin-bottom:18px;font-weight:600}
+code{font-family:Consolas,Menlo,monospace;background:#0a1020;border:1px solid var(--line);padding:1px 7px;border-radius:6px;color:var(--gold)}
+.opt{display:block;width:100%;text-align:left;background:#0a1020;color:var(--text);border:1px solid var(--line);padding:14px 16px;border-radius:12px;margin-bottom:10px;transition:.15s;font-size:1rem}
+.opt:hover:not(:disabled){border-color:var(--gold);transform:translateX(4px)}
+.opt.ok{background:rgba(46,229,157,.15);border-color:var(--green)}
+.opt.bad{background:rgba(255,92,122,.15);border-color:var(--red)}
+.opt:disabled{cursor:default}
+.exp{margin-top:12px;padding:12px 14px;border-radius:12px;background:#0a1020;border-left:4px solid var(--gold);color:var(--mute);font-size:.93rem;line-height:1.5}
+.row-actions{display:flex;justify-content:space-between;margin-top:14px;gap:10px}
+.float{position:fixed;left:50%;top:40%;font-size:3rem;font-weight:900;color:var(--green);text-shadow:0 0 30px rgba(46,229,157,.8);pointer-events:none;z-index:50;animation:rise 1.2s forwards}
+@keyframes rise{from{opacity:1;transform:translate(-50%,0) scale(.8)}to{opacity:0;transform:translate(-50%,-120px) scale(1.4)}}
+.shake{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+/* dashboard */
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+table{width:100%;border-collapse:collapse}
+th{font-size:.72rem;color:var(--mute);text-transform:uppercase;letter-spacing:1px;text-align:left;padding:8px 10px}
+td{padding:12px 10px;border-top:1px solid var(--line)}
+tr.me td{background:rgba(255,213,74,.08)}
+td.money{color:var(--green);font-weight:800;text-align:right}
+th.r{text-align:right}
+.rank{font-weight:800;width:50px}
+.empty{text-align:center;color:var(--mute);padding:30px}
+footer{position:fixed;bottom:0;left:0;right:0;z-index:5;text-align:center;padding:12px;font-size:.82rem;color:var(--mute);background:linear-gradient(0deg,var(--bg) 60%,transparent)}
+footer b{color:var(--gold)}
+@media(max-width:620px){.stats{grid-template-columns:repeat(2,1fr)}.sum{grid-template-columns:1fr}.hide-m{display:none}}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div class="wrap">
+
+  <!-- LOGIN -->
+  <section id="login">
+    <div class="card">
+      <div class="big">💰</div>
+      <h1 class="logo">Rich Developer</h1>
+      <p>Answer Python questions. Earn <b style="color:#2ee59d">$2</b> for every right answer. Become the richest developer in the group!</p>
+      <input id="uName" placeholder="Your name" maxlength="20" autocomplete="off">
+      <input id="uPin" placeholder="4-digit PIN" maxlength="4" inputmode="numeric" type="password">
+      <div class="msg" id="loginMsg"></div>
+      <button class="btn" id="loginBtn" style="width:100%">Login / Register</button>
+      <p style="margin-top:14px;font-size:.8rem">New here? Just choose a name and a PIN and you are registered. Remember your PIN to log in again.</p>
+      <span class="demo hidden" id="demoTag">Demo mode: Firebase not connected</span>
+    </div>
+  </section>
+
+  <!-- APP -->
+  <section id="app" class="hidden">
+    <header>
+      <div class="logo">💰 Rich Developer</div>
+      <div class="me">
+        <span class="chip" id="meName"></span>
+        <span class="chip bal" id="meBal">$0</span>
+        <button class="btn ghost" id="logoutBtn" style="padding:8px 14px">Logout</button>
+      </div>
+    </header>
+    <div class="tabs">
+      <button class="tab on" data-t="play">🎮 Play</button>
+      <button class="tab" data-t="board">🏆 Dashboard</button>
+    </div>
+
+    <div id="playView">
+      <div class="stats">
+        <div class="stat"><b id="sBal" style="color:#2ee59d">$0</b><span>Balance</span></div>
+        <div class="stat"><b id="sRight">0</b><span>Correct</span></div>
+        <div class="stat"><b id="sWrong">0</b><span>Wrong</span></div>
+        <div class="stat"><b id="sLeft">0</b><span>Remaining</span></div>
+      </div>
+      <div class="card" id="menu">
+        <h2>Choose your topic</h2>
+        <p style="color:var(--mute);margin-top:4px">Every question can be answered only once, so think carefully.</p>
+        <div class="cats" id="cats"></div>
+      </div>
+      <div class="card hidden" id="quiz"></div>
+    </div>
+
+    <div id="boardView" class="hidden">
+      <div class="sum">
+        <div class="stat"><b id="dPlayers">0</b><span>Players</span></div>
+        <div class="stat"><b id="dTotal" style="color:#2ee59d">$0</b><span>Total money earned</span></div>
+        <div class="stat"><b id="dTop" style="color:#ffd54a">-</b><span>Richest developer</span></div>
+      </div>
+      <div class="card">
+        <table>
+          <thead><tr><th>#</th><th>Developer</th><th class="hide-m">Correct</th><th class="hide-m">Accuracy</th><th class="r">Balance</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer>Game created by <b>Priyam</b> &nbsp;|&nbsp; &copy; <span id="yr"></span> Rich Developer. All rights reserved.</footer>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script>
+/* ====== PASTE YOUR FIREBASE CONFIG HERE (replace null) ======
+const FIREBASE_CONFIG = {
+  apiKey:"...", authDomain:"...", databaseURL:"https://YOUR-PROJECT-default-rtdb.firebaseio.com",
+  projectId:"...", storageBucket:"...", messagingSenderId:"...", appId:"..."
+};
+*/
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCCYs9zhTffjTkCQijf0nduclSOr_uXsVo",
+  authDomain: "rich-developer.firebaseapp.com",
+  databaseURL: "https://rich-developer-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "rich-developer",
+  storageBucket: "rich-developer.firebasestorage.app",
+  messagingSenderId: "92996230753",
+  appId: "1:92996230753:web:dd8c17118a59f216c31420"
+};
+const REWARD = 2;
+
+/* ====== QUESTIONS (first option is correct; options are shuffled when shown) ====== */
+const QS = [
+/* Data Types */
+{c:"Data Types",q:"What is the output of `type(3.0)`?",o:["<class 'float'>","<class 'int'>","<class 'str'>","<class 'complex'>"],e:"3.0 has a decimal point, so it is a float."},
+{c:"Data Types",q:"Which of these data types is immutable?",o:["tuple","list","dict","set"],e:"Tuples cannot be changed after creation. Lists, dicts and sets can."},
+{c:"Data Types",q:"What does `len({1, 2, 2, 3})` return?",o:["3","4","2","Error"],e:"A set removes duplicates, so it holds {1, 2, 3}."},
+{c:"Data Types",q:"What is the type of `{}` in Python?",o:["dict","set","list","tuple"],e:"Empty curly braces create a dictionary. Use `set()` for an empty set."},
+{c:"Data Types",q:"What is the result of `'Hi' * 3`?",o:["'HiHiHi'","'Hi3'","Error","'Hi Hi Hi'"],e:"Multiplying a string repeats it."},
+{c:"Data Types",q:"What is the result of `int('12') + 3`?",o:["15","'123'","Error","'15'"],e:"int('12') becomes the number 12, then 12 + 3 = 15."},
+{c:"Data Types",q:"What does `bool([])` return?",o:["False","True","None","Error"],e:"Empty collections are falsy."},
+{c:"Data Types",q:"What is the result of `7 // 2`?",o:["3","3.5","4","3.0"],e:"// is floor division and gives the whole-number part."},
+{c:"Data Types",q:"What is the result of `2 ** 3`?",o:["8","6","9","5"],e:"** is the power operator: 2 to the power 3 is 8."},
+{c:"Data Types",q:"What is `type(None)`?",o:["<class 'NoneType'>","<class 'null'>","<class 'bool'>","<class 'object'>"],e:"None is the only value of the NoneType class."},
+/* Strings & Collections */
+{c:"Strings & Collections",q:"What is the output of `'python'[1:4]`?",o:["'yth'","'pyt'","'ytho'","'tho'"],e:"Slicing starts at index 1 and stops before index 4."},
+{c:"Strings & Collections",q:"Which list method adds an item at the end?",o:["append()","add()","push()","insert_end()"],e:"append() adds one item at the end of a list."},
+{c:"Strings & Collections",q:"If `a = [1, 2, 3]`, what is `a[-1]`?",o:["3","1","2","Error"],e:"Negative index -1 means the last element."},
+{c:"Strings & Collections",q:"What does `d.get('x')` return if the key 'x' is missing?",o:["None","KeyError","0","''"],e:"get() returns None (or a given default) instead of raising an error."},
+{c:"Strings & Collections",q:"What does `set([1, 1, 2])` give?",o:["{1, 2}","{1, 1, 2}","[1, 2]","Error"],e:"Sets keep only unique values."},
+{c:"Strings & Collections",q:"What is the result of `'a,b,c'.split(',')`?",o:["['a', 'b', 'c']","'abc'","('a', 'b', 'c')","['a,b,c']"],e:"split() breaks a string into a list at the separator."},
+{c:"Strings & Collections",q:"How do you write a tuple with only one element 5?",o:["(5,)","(5)","[5]","{5}"],e:"The trailing comma makes it a tuple. `(5)` is just the number 5."},
+{c:"Strings & Collections",q:"What is `[x * x for x in range(3)]`?",o:["[0, 1, 4]","[1, 4, 9]","[0, 1, 2]","[0, 2, 4]"],e:"range(3) gives 0, 1, 2 and each is squared."},
+/* Conditionals */
+{c:"Conditionals",q:"Which keyword is used for 'else if' in Python?",o:["elif","elseif","else if","elsif"],e:"Python uses the single keyword `elif`."},
+{c:"Conditionals",q:"What is the result of `5 > 3 and 2 > 4`?",o:["False","True","None","Error"],e:"`and` needs both sides to be True, and 2 > 4 is False."},
+{c:"Conditionals",q:"What happens with `x = 0` and `if x:`?",o:["The if block is skipped","The if block runs","Error","It prints 0"],e:"0 is falsy, so the condition fails."},
+{c:"Conditionals",q:"What is `not True`?",o:["False","True","None","0.5"],e:"`not` reverses a boolean value."},
+{c:"Conditionals",q:"What does `print('A' if 10 > 5 else 'B')` show?",o:["A","B","True","Error"],e:"This is a ternary expression, and 10 > 5 is True."},
+{c:"Conditionals",q:"What does the `is` operator check?",o:["Same object (identity)","Same value","Same type only","Greater than"],e:"`is` compares identity, while `==` compares values."},
+{c:"Conditionals",q:"What is `'a' in 'cat'`?",o:["True","False","Error","None"],e:"`in` checks whether a substring or item exists."},
+{c:"Conditionals",q:"How does Python define the body of an if block?",o:["Indentation","Curly braces","begin / end","Semicolons"],e:"Python uses indentation to mark blocks of code."},
+/* Loops */
+{c:"Loops",q:"What is `list(range(1, 5))`?",o:["[1, 2, 3, 4]","[1, 2, 3, 4, 5]","[0, 1, 2, 3, 4]","[2, 3, 4, 5]"],e:"The stop value is excluded."},
+{c:"Loops",q:"What does `break` do in a loop?",o:["Exits the loop","Skips one iteration","Restarts the loop","Ends the program"],e:"break stops the nearest loop immediately."},
+{c:"Loops",q:"What does `continue` do in a loop?",o:["Skips to the next iteration","Exits the loop","Pauses the loop","Repeats the same iteration"],e:"continue jumps to the next turn of the loop."},
+{c:"Loops",q:"What does `for i in range(3): print(i)` print?",o:["0 1 2","1 2 3","0 1 2 3","3 2 1"],e:"range(3) starts at 0 and stops before 3."},
+{c:"Loops",q:"When does the `else` of a for-else loop run?",o:["When the loop finishes without break","Only when break happens","Before the loop starts","Never"],e:"The else part runs only if the loop was not stopped by break."},
+{c:"Loops",q:"What is `list(range(0, 10, 3))`?",o:["[0, 3, 6, 9]","[0, 3, 6]","[3, 6, 9]","[0, 3, 6, 9, 12]"],e:"The third value is the step size."},
+{c:"Loops",q:"What does `enumerate()` give while looping?",o:["Index and value","Only values","Only indexes","Value and type"],e:"enumerate yields (index, item) pairs."},
+{c:"Loops",q:"A `while` loop keeps running as long as...",o:["its condition is True","it has run 10 times","a break is written","the list is empty"],e:"The condition is checked before every iteration."},
+/* Functions */
+{c:"Functions",q:"Which keyword defines a function?",o:["def","func","function","define"],e:"Functions start with `def`."},
+{c:"Functions",q:"What does a function return if it has no return statement?",o:["None","0","Empty string","Error"],e:"Python returns None by default."},
+{c:"Functions",q:"What does `*args` collect?",o:["Extra positional arguments as a tuple","Keyword arguments as a dict","Only one argument","A list of functions"],e:"*args packs extra positional arguments into a tuple."},
+{c:"Functions",q:"What does `**kwargs` collect?",o:["Keyword arguments as a dict","Positional arguments as a tuple","A set of values","A string"],e:"**kwargs packs named arguments into a dictionary."},
+{c:"Functions",q:"What is a `lambda` in Python?",o:["A small anonymous function","A loop type","A class","A module"],e:"lambda creates one-line functions without a name."},
+{c:"Functions",q:"Given `def f(a, b=2): return a + b`, what is `f(1)`?",o:["3","1","2","Error"],e:"b uses its default value 2, so 1 + 2 = 3."},
+{c:"Functions",q:"A function that calls itself is called...",o:["Recursion","Iteration","Overloading","Decoration"],e:"Recursion needs a base case to stop."},
+{c:"Functions",q:"Which keyword lets a function change a global variable?",o:["global","public","static","extern"],e:"`global x` tells Python to use the outer variable x."},
+{c:"Functions",q:"What is `list(map(lambda x: x * 2, [1, 2, 3]))`?",o:["[2, 4, 6]","[1, 2, 3]","[1, 4, 9]","[3, 4, 5]"],e:"map applies the function to each item."},
+/* OOP */
+{c:"OOP",q:"Which method is the constructor of a Python class?",o:["__init__","__new_class__","constructor","__start__"],e:"__init__ runs when an object is created."},
+{c:"OOP",q:"What does `self` represent in a class method?",o:["The current object","The class name","The parent class","A global variable"],e:"self refers to the instance calling the method."},
+{c:"OOP",q:"How do you make class B inherit from class A?",o:["class B(A):","class B inherits A:","class B -> A:","class B extends A:"],e:"Put the parent class in brackets."},
+{c:"OOP",q:"What does `super()` do?",o:["Gives access to the parent class","Deletes the object","Creates a new class","Makes a variable global"],e:"super() lets you call parent class methods."},
+{c:"OOP",q:"How is a private attribute usually named in Python?",o:["__name (double underscore)","#name","private name","$name"],e:"A double underscore triggers name mangling and signals privacy."},
+{c:"OOP",q:"Same method name behaving differently in different classes is called...",o:["Polymorphism","Encapsulation","Abstraction","Recursion"],e:"Polymorphism means many forms of one interface."},
+{c:"OOP",q:"Which decorator defines a method that needs no `self`?",o:["@staticmethod","@selfless","@classonly","@noself"],e:"A static method does not receive the instance."},
+{c:"OOP",q:"Which special method controls what `print(obj)` shows?",o:["__str__","__print__","__show__","__text__"],e:"__str__ returns the readable string of an object."},
+{c:"OOP",q:"Does Python support multiple inheritance?",o:["Yes","No","Only for functions","Only in Python 2"],e:"A class can inherit from more than one parent, e.g. `class C(A, B):`."},
+/* Exceptions & More */
+{c:"Exceptions & More",q:"Which block handles an error in Python?",o:["try / except","if / error","catch / throw","handle / end"],e:"Risky code goes in try, and the error is handled in except."},
+{c:"Exceptions & More",q:"When does the `finally` block run?",o:["Always","Only when there is an error","Only when there is no error","Never"],e:"finally runs whether or not an exception happened."},
+{c:"Exceptions & More",q:"What does `int('abc')` raise?",o:["ValueError","TypeError","NameError","SyntaxError"],e:"The value 'abc' cannot be converted to an integer."},
+{c:"Exceptions & More",q:"What is `math.sqrt(16)` after `import math`?",o:["4.0","4","8","Error"],e:"math.sqrt always returns a float."},
+{c:"Exceptions & More",q:"Which file mode adds data at the end of a file?",o:["'a'","'r'","'w'","'x'"],e:"Append mode 'a' keeps old content and adds new data at the end."},
+{c:"Exceptions & More",q:"Why do we use `with open(...) as f:`?",o:["It closes the file automatically","It makes reading faster","It encrypts the file","It locks the file forever"],e:"The with statement handles cleanup for you."},
+{c:"Exceptions & More",q:"Which keyword creates your own exception?",o:["raise","throw","error","except"],e:"`raise ValueError('message')` raises an exception."},
+{c:"Exceptions & More",q:"Which command installs a Python package?",o:["pip install","python get","npm install","install pip"],e:"pip is the Python package installer."}
+];
+const CATS = [...new Set(QS.map(q => q.c))];
+
+/* ====== helpers ====== */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const keyOf = n => n.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+async function hashPin(name, pin) {
+  const t = keyOf(name) + ':' + pin + ':rich-developer';
+  if (window.crypto && crypto.subtle) {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) | 0; return 'x' + h;
+}
+const newUser = name => ({ name, balance: 0, correct: 0, wrong: 0, answered: {} });
+
+/* ====== storage layer: Firebase (shared) or localStorage (demo) ====== */
+let store, DEMO = true;
+if (FIREBASE_CONFIG && window.firebase) {
+  DEMO = false;
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const db = firebase.database();
+  store = {
+    getPin: k => db.ref('rd_pins/' + k).get().then(s => s.val()),
+    async register(k, h, name) {
+      const r = await db.ref('rd_pins/' + k).transaction(cur => cur === null ? h : undefined);
+      if (!r.committed) return false;
+      await db.ref('rd_users/' + k).set(newUser(name));
+      return true;
+    },
+    async record(k, qid, ok) {
+      await db.ref('rd_users/' + k).transaction(u => {
+        if (!u) u = newUser(k);
+        u.answered = u.answered || {};
+        if (u.answered[qid] !== undefined) return;
+        u.answered[qid] = ok ? 1 : 0;
+        if (ok) { u.balance = (u.balance || 0) + REWARD; u.correct = (u.correct || 0) + 1; }
+        else u.wrong = (u.wrong || 0) + 1;
+        return u;
+      });
+    },
+    listen: cb => db.ref('rd_users').on('value', s => cb(s.val() || {}))
+  };
+} else {
+  const rd = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } };
+  const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  let cb = () => {};
+  store = {
+    getPin: async k => rd('rd_pins')[k] || null,
+    async register(k, h, name) {
+      const p = rd('rd_pins'); if (p[k]) return false;
+      p[k] = h; wr('rd_pins', p);
+      const u = rd('rd_users'); u[k] = newUser(name); wr('rd_users', u); cb(u); return true;
+    },
+    async record(k, qid, ok) {
+      const us = rd('rd_users'); const u = us[k] || newUser(k);
+      u.answered = u.answered || {};
+      if (u.answered[qid] !== undefined) return;
+      u.answered[qid] = ok ? 1 : 0;
+      if (ok) { u.balance = (u.balance || 0) + REWARD; u.correct = (u.correct || 0) + 1; } else u.wrong = (u.wrong || 0) + 1;
+      us[k] = u; wr('rd_users', us); cb(us);
+    },
+    listen: f => { cb = f; f(rd('rd_users')); window.addEventListener('storage', () => f(rd('rd_users'))); }
+  };
+}
+
+/* ====== state ====== */
+let me = null, users = {}, queue = [], cur = null, locked = false, roundTotal = 0, roundDone = 0, curCat = 'All';
+
+/* ====== login ====== */
+$('yr').textContent = new Date().getFullYear();
+if (DEMO) $('demoTag').classList.remove('hidden');
+async function doLogin() {
+  const name = $('uName').value.trim(), pin = $('uPin').value.trim(), msg = $('loginMsg');
+  msg.textContent = '';
+  if (name.length < 2 || !keyOf(name)) return msg.textContent = 'Please enter a valid name (at least 2 letters).';
+  if (!/^\d{4}$/.test(pin)) return msg.textContent = 'PIN must be exactly 4 digits.';
+  const k = keyOf(name), h = await hashPin(name, pin);
+  try {
+    const saved = await store.getPin(k);
+    if (saved) { if (saved !== h) return msg.textContent = 'Wrong PIN for this name. Try again.'; }
+    else if (!(await store.register(k, h, name))) return msg.textContent = 'This name was just taken. Choose another.';
+  } catch (e) { return msg.textContent = 'Connection problem. Check your internet / Firebase setup.'; }
+  me = { key: k, name };
+  try { sessionStorage.setItem('rd_me', JSON.stringify(me)); } catch (e) {}
+  enter();
+}
+$('loginBtn').onclick = doLogin;
+$('uPin').addEventListener('keydown', e => e.key === 'Enter' && doLogin());
+$('logoutBtn').onclick = () => { try { sessionStorage.removeItem('rd_me'); } catch (e) {} location.reload(); };
+
+function enter() {
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+  $('meName').textContent = '👤 ' + me.name;
+  store.listen(d => { users = d; refresh(); });
+}
+try { const s = JSON.parse(sessionStorage.getItem('rd_me')); if (s && s.key) { me = s; enter(); } } catch (e) {}
+
+/* ====== tabs ====== */
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
+  $('playView').classList.toggle('hidden', b.dataset.t !== 'play');
+  $('boardView').classList.toggle('hidden', b.dataset.t !== 'board');
+});
+
+/* ====== refresh UI from data ====== */
+let lastBal = null;
+function refresh() {
+  const u = users[me.key] || newUser(me.name);
+  const ans = u.answered || {};
+  const bal = u.balance || 0;
+  $('meBal').textContent = '$' + bal; $('sBal').textContent = '$' + bal;
+  if (lastBal !== null && bal !== lastBal) { $('meBal').classList.remove('pop'); void $('meBal').offsetWidth; $('meBal').classList.add('pop'); }
+  lastBal = bal;
+  $('sRight').textContent = u.correct || 0; $('sWrong').textContent = u.wrong || 0;
+  $('sLeft').textContent = QS.length - Object.keys(ans).length;
+  renderCats(ans); renderBoard();
+}
+function renderCats(ans) {
+  const box = $('cats'); box.innerHTML = '';
+  const mk = (label, cat, total, left, cls) => {
+    const b = document.createElement('button'); b.className = 'cat ' + (cls || '');
+    b.innerHTML = '<b>' + esc(label) + '</b><small>' + left + ' of ' + total + ' questions left</small>';
+    b.disabled = left === 0; if (left === 0) b.style.opacity = .45;
+    b.onclick = () => startRound(cat); box.appendChild(b);
+  };
+  const leftAll = QS.filter((q, i) => ans['q' + i] === undefined).length;
+  mk('🎯 All Topics (mixed)', 'All', QS.length, leftAll, 'all');
+  CATS.forEach(c => {
+    const t = QS.filter(q => q.c === c).length;
+    const l = QS.filter((q, i) => q.c === c && ans['q' + i] === undefined).length;
+    mk(c, c, t, l);
+  });
+}
+function renderBoard() {
+  const list = Object.values(users).map(u => ({ ...u, key: keyOf(u.name || '') }))
+    .sort((a, b) => (b.balance || 0) - (a.balance || 0) || (b.correct || 0) - (a.correct || 0) || String(a.name).localeCompare(b.name));
+  $('dPlayers').textContent = list.length;
+  $('dTotal').textContent = '$' + list.reduce((s, u) => s + (u.balance || 0), 0);
+  $('dTop').textContent = list.length && list[0].balance ? list[0].name : '-';
+  const body = $('rows');
+  if (!list.length) { body.innerHTML = '<tr><td colspan="5" class="empty">No players yet.</td></tr>'; return; }
+  const medals = ['🥇', '🥈', '🥉'];
+  body.innerHTML = list.map((u, i) => {
+    const tot = (u.correct || 0) + (u.wrong || 0), acc = tot ? Math.round((u.correct || 0) / tot * 100) + '%' : '-';
+    return '<tr class="' + (u.key === me.key ? 'me' : '') + '"><td class="rank">' + (medals[i] || (i + 1)) + '</td><td>' + esc(u.name) + (u.key === me.key ? ' <small style="color:#ffd54a">(you)</small>' : '') +
+      '</td><td class="hide-m">' + (u.correct || 0) + ' / ' + tot + '</td><td class="hide-m">' + acc + '</td><td class="money">$' + (u.balance || 0) + '</td></tr>';
+  }).join('');
+}
+
+/* ====== game ====== */
+function startRound(cat) {
+  curCat = cat;
+  const ans = (users[me.key] || {}).answered || {};
+  queue = QS.map((q, i) => ({ ...q, id: 'q' + i })).filter(q => (cat === 'All' || q.c === cat) && ans[q.id] === undefined);
+  shuffle(queue); roundTotal = queue.length; roundDone = 0;
+  $('menu').classList.add('hidden'); $('quiz').classList.remove('hidden');
+  nextQ();
+}
+function nextQ() {
+  if (!queue.length) {
+    $('quiz').innerHTML = '<div style="text-align:center;padding:20px"><div class="big">🏁</div><h2>Round finished!</h2><p style="color:var(--mute);margin:8px 0 18px">Your balance is <b style="color:#2ee59d">$' +
+      ((users[me.key] || {}).balance || 0) + '</b>. Check the Dashboard to see where you stand.</p><button class="btn" id="backMenu">Back to topics</button></div>';
+    $('backMenu').onclick = backMenu; return;
+  }
+  cur = queue.pop(); locked = false;
+  cur.opts = shuffle(cur.o.map((t, i) => ({ t, ok: i === 0 })));
+  const pct = Math.round(roundDone / roundTotal * 100);
+  $('quiz').innerHTML =
+    '<div class="qtop"><span class="badge">' + esc(cur.c) + '</span><span>Question ' + (roundDone + 1) + ' of ' + roundTotal + ' &nbsp;|&nbsp; Win $' + REWARD + '</span></div>' +
+    '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+    '<div class="q">' + fmt(cur.q) + '</div><div id="opts"></div><div id="expl"></div>' +
+    '<div class="row-actions"><button class="btn ghost" id="quitBtn">Quit round</button><button class="btn hidden" id="nextBtn">Next question →</button></div>';
+  cur.opts.forEach((o, i) => {
+    const b = document.createElement('button'); b.className = 'opt'; b.innerHTML = fmt(o.t); b.onclick = () => pick(i); $('opts').appendChild(b);
+  });
+  $('quitBtn').onclick = backMenu; $('nextBtn').onclick = nextQ;
+}
+function backMenu() { $('quiz').classList.add('hidden'); $('menu').classList.remove('hidden'); }
+async function pick(i) {
+  if (locked) return; locked = true;
+  const ok = cur.opts[i].ok, btns = [...document.querySelectorAll('.opt')];
+  btns.forEach((b, j) => { b.disabled = true; if (cur.opts[j].ok) b.classList.add('ok'); });
+  if (!ok) { btns[i].classList.add('bad'); $('quiz').classList.add('shake'); setTimeout(() => $('quiz').classList.remove('shake'), 450); }
+  else coin();
+  $('expl').innerHTML = '<div class="exp"><b style="color:' + (ok ? '#2ee59d' : '#ff5c7a') + '">' + (ok ? '✅ Correct! +$' + REWARD : '❌ Wrong answer. No money this time.') + '</b><br>' + fmt(cur.e) + '</div>';
+  roundDone++;
+  $('nextBtn').classList.remove('hidden'); $('nextBtn').textContent = queue.length ? 'Next question →' : 'Finish round 🏁';
+  try { await store.record(me.key, cur.id, ok); } catch (e) { $('expl').innerHTML += '<div class="exp" style="border-color:#ff5c7a">Could not save. Check your connection.</div>'; }
+}
+function coin() {
+  const f = document.createElement('div'); f.className = 'float'; f.textContent = '+$' + REWARD; document.body.appendChild(f);
+  setTimeout(() => f.remove(), 1300);
+}
+
+/* ====== background: falling $ and code symbols ====== */
+(function () {
+  const c = $('bg'), x = c.getContext('2d'); let w, h, cols, drops;
+  const chars = '$ $ { } ( ) [ ] = + 0 1 def for if py'.split(' ');
+  function size() { w = c.width = innerWidth; h = c.height = innerHeight; cols = Math.floor(w / 26); drops = Array.from({ length: cols }, () => Math.random() * h / 20); }
+  size(); addEventListener('resize', size);
+  setInterval(() => {
+    x.fillStyle = 'rgba(7,11,20,.12)'; x.fillRect(0, 0, w, h); x.font = '16px monospace';
+    drops.forEach((d, i) => {
+      const ch = chars[Math.floor(Math.random() * chars.length)];
+      x.fillStyle = ch === '$' ? '#2ee59d' : '#ffd54a'; x.fillText(ch, i * 26, d * 20);
+      if (d * 20 > h && Math.random() > .975) drops[i] = 0; else drops[i] += 1;
+    });
+  }, 90);
+})();
+</script>
+</body>
+</html>
